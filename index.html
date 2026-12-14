@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230ea5e9' stroke-width='2'%3E%3Cpath d='M12 2L2 7l10 5 10-5-10-5z'/%3E%3Cpath d='M2 17l10 5 10-5'/%3E%3Cpath d='M2 12l10 5 10-5'/%3E%3C/svg%3E" />
+    <title>LEDText 3D — Generador de Texto con Canal LED para Impresión 3D</title>
+    <meta
+      name="description"
+      content="Generador paramétrico en 3D de textos pequeños con canal base para 1 o 2 tiras LED y letras encastrables listas para exportar a STL e imprimir en 3D."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Sidebar Controls -->
+      <aside class="sidebar">
+        <header class="sidebar-header">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                <path d="M2 17l10 5 10-5" />
+                <path d="M2 12l10 5 10-5" />
+              </svg>
+            </div>
+            <div>
+              <h1>LEDText 3D</h1>
+              <p class="subtitle">Canal Base + Letras Encastrables</p>
+            </div>
+          </div>
+          <div class="preset-bar">
+            <button type="button" class="chip-btn" data-preset="small1">1 Tira 8mm</button>
+            <button type="button" class="chip-btn active" data-preset="std1">1 Tira 10mm</button>
+            <button type="button" class="chip-btn" data-preset="dual2">2 Tiras 10mm</button>
+          </div>
+        </header>
+
+        <div class="sidebar-scroll">
+          <!-- Section 1: Texto y Tipografía -->
+          <section class="panel-section">
+            <h2 class="section-title">1. Texto y Letras</h2>
+
+            <div class="field">
+              <label for="input-text">Texto a generar</label>
+              <input id="input-text" type="text" value="NEON 3D" maxlength="24" placeholder="Escribe tu texto..." />
+            </div>
+
+            <div class="field">
+              <label for="select-font">Tipografía (.TTF / .OTF)</label>
+              <div class="font-row">
+                <select id="select-font"></select>
+                <label class="upload-btn" title="Subir fuente propia (.ttf, .otf)">
+                  <input id="input-font-file" type="file" accept=".ttf,.otf,.woff" hidden />
+                  <span>+ Subir</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="label-row">
+                <label for="range-letter-height">Altura de letra</label>
+                <span class="val" id="val-letter-height">32 mm</span>
+              </div>
+              <input id="range-letter-height" type="range" min="15" max="90" step="1" value="32" />
+            </div>
+
+            <div class="field">
+              <div class="label-row">
+                <label for="range-letter-depth">Grosor / Profundidad (Z)</label>
+                <span class="val" id="val-letter-depth">14 mm</span>
+              </div>
+              <input id="range-letter-depth" type="range" min="6" max="32" step="0.5" value="14" />
+            </div>
+
+            <div class="field">
+              <div class="label-row">
+                <label for="range-letter-spacing">Espaciado entre letras</label>
+                <span class="val" id="val-letter-spacing">1.5 mm</span>
+              </div>
+              <input id="range-letter-spacing" type="range" min="0" max="8" step="0.5" value="1.5" />
+            </div>
+
+            <div class="field">
+              <label>Estructura de la letra</label>
+              <div class="segmented" id="seg-letter-style">
+                <button type="button" class="seg-btn active" data-value="solid">Sólida (Translúcida)</button>
+                <button type="button" class="seg-btn" data-value="hollow">Hueca (Difusora)</button>
+              </div>
+            </div>
+
+            <div id="hollow-controls" class="sub-panel hidden">
+              <div class="field">
+                <div class="label-row">
+                  <label for="range-letter-wall">Pared lateral</label>
+                  <span class="val" id="val-letter-wall">1.4 mm</span>
+                </div>
+                <input id="range-letter-wall" type="range" min="0.8" max="3.0" step="0.2" value="1.4" />
+              </div>
+              <div class="field">
+                <div class="label-row">
+                  <label for="range-letter-front">Cara frontal</label>
+                  <span class="val" id="val-letter-front">1.2 mm</span>
+                </div>
+                <input id="range-letter-front" type="range" min="0.6" max="2.8" step="0.2" value="1.2" />
+              </div>
+            </div>
+          </section>
+
+          <!-- Section 2: Canal Base LED -->
+          <section class="panel-section">
+            <h2 class="section-title">2. Canal Base LED</h2>
+
+            <div class="field">
+              <label>Cantidad de tiras LED en el canal</label>
+              <div class="segmented" id="seg-num-strips">
+                <button type="button" class="seg-btn active" data-value="1">1 Tira LED</button>
+                <button type="button" class="seg-btn" data-value="2">2 Tiras LED</button>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <div class="label-row">
+                  <label for="range-strip-width">Ancho tira</label>
+                  <span class="val" id="val-strip-width">10 mm</span>
+                </div>
+                <input id="range-strip-width" type="range" min="5" max="15" step="0.5" value="10" />
+              </div>
+
+              <div class="field">
+                <div class="label-row">
+                  <label for="range-strip-height">Alto cavidad</label>
+                  <span class="val" id="val-strip-height">3.0 mm</span>
+                </div>
+                <input id="range-strip-height" type="range" min="2" max="8" step="0.5" value="3.0" />
+              </div>
+            </div>
+
+            <div class="field hidden" id="strip-gap-field">
+              <div class="label-row">
+                <label for="range-strip-gap">Separador entre tiras</label>
+                <span class="val" id="val-strip-gap">2.0 mm</span>
+              </div>
+              <input id="range-strip-gap" type="range" min="1" max="6" step="0.5" value="2.0" />
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <div class="label-row">
+                  <label for="range-wall-thickness">Pared canal</label>
+                  <span class="val" id="val-wall-thickness">2.4 mm</span>
+                </div>
+                <input id="range-wall-thickness" type="range" min="1.2" max="5" step="0.2" value="2.4" />
+              </div>
+
+              <div class="field">
+                <div class="label-row">
+                  <label for="range-base-floor">Base inferior</label>
+                  <span class="val" id="val-base-floor">2.0 mm</span>
+                </div>
+                <input id="range-base-floor" type="range" min="1.2" max="5" step="0.2" value="2.0" />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="select-cable-exit">Salida de cable</label>
+                <select id="select-cable-exit">
+                  <option value="right">Derecha</option>
+                  <option value="left">Izquierda</option>
+                  <option value="both">Ambos lados</option>
+                  <option value="none">Sin orificio</option>
+                </select>
+              </div>
+              <div class="field">
+                <div class="label-row">
+                  <label for="range-cable-hole">Ø Orificio</label>
+                  <span class="val" id="val-cable-hole">5.5 mm</span>
+                </div>
+                <input id="range-cable-hole" type="range" min="3" max="10" step="0.5" value="5.5" />
+              </div>
+            </div>
+          </section>
+
+          <!-- Section 3: Encastre y Tolerancias -->
+          <section class="panel-section">
+            <h2 class="section-title">3. Encastre e Impresión 3D</h2>
+
+            <div class="field">
+              <div class="label-row">
+                <label for="range-encastre-depth">Profundidad de encastre</label>
+                <span class="val" id="val-encastre-depth">4.5 mm</span>
+              </div>
+              <input id="range-encastre-depth" type="range" min="2" max="10" step="0.5" value="4.5" />
+            </div>
+
+            <div class="field">
+              <div class="label-row">
+                <label for="range-tolerance">Tolerancia de ajuste (holgura)</label>
+                <span class="val" id="val-tolerance">0.20 mm</span>
+              </div>
+              <input id="range-tolerance" type="range" min="0.05" max="0.50" step="0.05" value="0.20" />
+              <p class="hint">0.15–0.25 mm recomendado para ajuste a presión en FDM (boquilla 0.4 mm).</p>
+            </div>
+
+            <div class="field">
+              <label>Orientación al exportar letras (.STL)</label>
+              <div class="segmented" id="seg-export-layout">
+                <button type="button" class="seg-btn active" data-value="flat">Tumbadas en cama</button>
+                <button type="button" class="seg-btn" data-value="upright">De pie</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Export Footer -->
+        <footer class="sidebar-footer">
+          <button id="btn-export-channel" class="btn btn-primary" type="button">
+            Descargar Canal Base (.STL)
+          </button>
+          <div class="export-row">
+            <button id="btn-export-letters" class="btn btn-secondary" type="button">
+              Letras Juntas (.STL)
+            </button>
+            <button id="btn-export-zip" class="btn btn-secondary" type="button">
+              Individuales (.ZIP)
+            </button>
+          </div>
+        </footer>
+      </aside>
+
+      <!-- Main 3D Viewport -->
+      <main class="viewport-wrap">
+        <div id="viewport-canvas" class="viewport-canvas"></div>
+
+        <!-- Top Floating Toolbar -->
+        <div class="hud-top">
+          <div class="toolbar-group">
+            <button type="button" class="tool-btn" data-cam="iso">3D</button>
+            <button type="button" class="tool-btn" data-cam="front">Frontal</button>
+            <button type="button" class="tool-btn" data-cam="side">Corte</button>
+            <button type="button" class="tool-btn" data-cam="top">Superior</button>
+          </div>
+
+          <div class="toolbar-group">
+            <button type="button" id="btn-xray" class="tool-btn">Rayos X Canal</button>
+            <button type="button" id="btn-led-toggle" class="tool-btn active">LED ON</button>
+            <input id="input-led-color" type="color" value="#00e5ff" title="Color de tira LED" />
+          </div>
+
+          <div class="toolbar-group exploded-control">
+            <label for="range-exploded">Vista explosionada</label>
+            <input id="range-exploded" type="range" min="0" max="35" step="1" value="0" />
+            <span id="val-exploded" class="val-mono">0 mm</span>
+          </div>
+        </div>
+
+        <!-- Bottom Left Live Specs HUD -->
+        <div class="hud-bottom">
+          <div class="spec-card">
+            <div class="spec-item">
+              <span class="spec-label">Largo Canal</span>
+              <span class="spec-value" id="spec-length">-- mm</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Ancho Canal</span>
+              <span class="spec-value" id="spec-width">-- mm</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Cavidad LED</span>
+              <span class="spec-value" id="spec-inner">-- mm</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Espiga / Ranura</span>
+              <span class="spec-value" id="spec-fit">-- mm</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Cama 220×220</span>
+              <span class="spec-badge ok" id="spec-bed">Apto</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
