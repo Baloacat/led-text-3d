@@ -1,5 +1,6 @@
 import './style.css';
 import { BUNDLED_FONTS, loadBundledFont, loadCustomFontFromFile } from './geometry/fontLoader.js';
+import { SAMPLE_SVGS } from './geometry/svgLoader.js';
 import { DEFAULT_PARAMS, generateLedTextAssembly } from './geometry/ledTextEngine.js';
 import { SceneManager } from './viewport/sceneManager.js';
 import {
@@ -10,18 +11,19 @@ import {
 
 const state = {
   params: { ...DEFAULT_PARAMS },
-  fonts: new Map(), // fontId -> opentype.Font
+  fonts: new Map(),
   activeFont: null,
   assembly: null,
 };
 
-// DOM Elements
 const viewportEl = document.getElementById('viewport-canvas');
 const sceneManager = new SceneManager(viewportEl);
 
 const selectFont = document.getElementById('select-font');
 const inputText = document.getElementById('input-text');
 const inputFontFile = document.getElementById('input-font-file');
+const inputSvgFile = document.getElementById('input-svg-file');
+const svgFileNameEl = document.getElementById('svg-file-name');
 
 // Populate font dropdown
 BUNDLED_FONTS.forEach((f) => {
@@ -32,7 +34,7 @@ BUNDLED_FONTS.forEach((f) => {
 });
 
 async function rebuildGeometry() {
-  if (!state.activeFont) return;
+  if (state.params.sourceType === 'text' && !state.activeFont) return;
 
   const assembly = generateLedTextAssembly(state.activeFont, state.params, sceneManager.materials);
   state.assembly = assembly;
@@ -60,10 +62,10 @@ async function rebuildGeometry() {
 
 function bindRange(id, valId, paramKey, unit = 'mm', decimals = 1, onChange = null) {
   const input = document.getElementById(id);
-  const valEl = document.getElementById(valId);
+  const valEl = valId ? document.getElementById(valId) : null;
 
   const updateLabel = (v) => {
-    valEl.textContent = `${Number(v).toFixed(decimals)} ${unit}`;
+    if (valEl) valEl.textContent = `${Number(v).toFixed(decimals)} ${unit}`;
   };
 
   input.value = state.params[paramKey];
@@ -127,7 +129,6 @@ function syncUiFromParams() {
 
   document.getElementById('select-cable-exit').value = state.params.cableExit;
 
-  // Update segmented buttons
   document.querySelectorAll('#seg-num-strips .seg-btn').forEach((b) => {
     b.classList.toggle('active', parseInt(b.dataset.value, 10) === state.params.numStrips);
   });
@@ -137,9 +138,23 @@ function syncUiFromParams() {
     b.classList.toggle('active', b.dataset.value === state.params.letterStyle);
   });
   document.getElementById('hollow-controls').classList.toggle('hidden', state.params.letterStyle !== 'hollow');
+
+  document.querySelectorAll('#seg-orientation .seg-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.value === state.params.orientation);
+  });
 }
 
-// Bind all inputs
+// Source type toggle (Texto vs SVG)
+bindSegmented('seg-source-type', 'sourceType', (val) => {
+  const isSvg = val === 'svg';
+  document.getElementById('text-source-controls').classList.toggle('hidden', isSvg);
+  document.getElementById('svg-source-controls').classList.toggle('hidden', !isSvg);
+});
+
+// Orientation toggle (Parada vs Acostada)
+bindSegmented('seg-orientation', 'orientation');
+
+// Text & Font inputs
 inputText.addEventListener('input', () => {
   state.params.text = inputText.value;
   rebuildGeometry();
@@ -176,6 +191,37 @@ inputFontFile.addEventListener('change', async (e) => {
   }
 });
 
+// SVG File Upload & Sample Buttons
+inputSvgFile.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    state.params.svgContent = text;
+    state.params.svgName = file.name.replace(/\.svg$/i, '');
+    svgFileNameEl.textContent = `Archivo: ${file.name}`;
+    document.querySelectorAll('[data-svg-sample]').forEach((b) => b.classList.remove('active'));
+    rebuildGeometry();
+  } catch (err) {
+    alert(`Error al leer el archivo SVG: ${err.message}`);
+  }
+});
+
+document.querySelectorAll('[data-svg-sample]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const key = btn.dataset.svgSample;
+    const sample = SAMPLE_SVGS[key];
+    if (!sample) return;
+    document.querySelectorAll('[data-svg-sample]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.params.svgContent = sample.svg;
+    state.params.svgName = sample.name;
+    svgFileNameEl.textContent = `Activo: ${sample.name}`;
+    rebuildGeometry();
+  });
+});
+
+// Sliders
 bindRange('range-letter-height', 'val-letter-height', 'letterHeight', 'mm', 0);
 bindRange('range-letter-depth', 'val-letter-depth', 'letterDepth', 'mm', 1);
 bindRange('range-letter-spacing', 'val-letter-spacing', 'letterSpacing', 'mm', 1);
@@ -194,6 +240,10 @@ bindRange('range-exploded', 'val-exploded', 'explodedView', 'mm', 0, (val) => {
   sceneManager.setExplodedOffset(val);
 });
 
+bindRange('range-led-brightness', null, 'ledBrightness', '', 1, (val) => {
+  sceneManager.updateLedVisuals(state.params.ledOn, state.params.ledColor, val);
+});
+
 bindSegmented('seg-letter-style', 'letterStyle', (val) => {
   document.getElementById('hollow-controls').classList.toggle('hidden', val !== 'hollow');
 });
@@ -209,7 +259,7 @@ document.getElementById('select-cable-exit').addEventListener('change', (e) => {
   rebuildGeometry();
 });
 
-// Presets
+// Strip Presets
 const PRESETS = {
   small1: {
     letterHeight: 24,
@@ -238,9 +288,9 @@ const PRESETS = {
   },
 };
 
-document.querySelectorAll('.chip-btn').forEach((btn) => {
+document.querySelectorAll('.preset-bar .chip-btn[data-preset]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.chip-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.preset-bar .chip-btn[data-preset]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     const p = PRESETS[btn.dataset.preset];
     if (p) {
@@ -265,25 +315,56 @@ btnXray.addEventListener('click', () => {
   btnXray.classList.toggle('active', next);
 });
 
+// LED Lighting Simulation Controls
 const btnLedToggle = document.getElementById('btn-led-toggle');
+const ledToggleText = document.getElementById('led-toggle-text');
+const ledDot = document.getElementById('led-dot');
 const inputLedColor = document.getElementById('input-led-color');
+const brightnessWrap = document.getElementById('brightness-wrap');
+const swatches = document.querySelectorAll('.swatch');
+
+function updateLedHudUi() {
+  btnLedToggle.classList.toggle('active', state.params.ledOn);
+  ledToggleText.textContent = state.params.ledOn ? 'LED Encendido' : 'LED Apagado';
+  brightnessWrap.classList.toggle('hidden', !state.params.ledOn);
+  if (state.params.ledOn) {
+    ledDot.style.background = state.params.ledColor;
+    ledDot.style.boxShadow = `0 0 8px ${state.params.ledColor}`;
+  } else {
+    ledDot.style.background = '#475569';
+    ledDot.style.boxShadow = 'none';
+  }
+}
 
 btnLedToggle.addEventListener('click', () => {
   state.params.ledOn = !state.params.ledOn;
-  btnLedToggle.classList.toggle('active', state.params.ledOn);
-  btnLedToggle.textContent = state.params.ledOn ? 'LED ON' : 'LED OFF';
-  sceneManager.updateLedVisuals(state.params.ledOn, state.params.ledColor);
+  updateLedHudUi();
+  sceneManager.updateLedVisuals(state.params.ledOn, state.params.ledColor, state.params.ledBrightness);
+});
+
+function setLedColor(hex) {
+  state.params.ledColor = hex;
+  inputLedColor.value = hex;
+  swatches.forEach((s) => s.classList.toggle('active', s.dataset.color.toLowerCase() === hex.toLowerCase()));
+  if (!state.params.ledOn) {
+    state.params.ledOn = true;
+  }
+  updateLedHudUi();
+  sceneManager.updateLedVisuals(state.params.ledOn, state.params.ledColor, state.params.ledBrightness);
+}
+
+swatches.forEach((sw) => {
+  sw.addEventListener('click', () => setLedColor(sw.dataset.color));
 });
 
 inputLedColor.addEventListener('input', () => {
-  state.params.ledColor = inputLedColor.value;
-  sceneManager.updateLedVisuals(state.params.ledOn, state.params.ledColor);
+  setLedColor(inputLedColor.value);
 });
 
 // STL Export Buttons
 document.getElementById('btn-export-channel').addEventListener('click', () => {
   if (!state.assembly) return;
-  exportChannelStl(state.assembly.channelGroup, state.params.text);
+  exportChannelStl(state.assembly.channelGroup, state.params);
 });
 
 document.getElementById('btn-export-letters').addEventListener('click', () => {
@@ -302,6 +383,7 @@ document.getElementById('btn-export-zip').addEventListener('click', () => {
     state.activeFont = await loadBundledFont(state.params.fontId);
     state.fonts.set(state.params.fontId, state.activeFont);
     syncUiFromParams();
+    updateLedHudUi();
     rebuildGeometry();
     sceneManager.setCameraPreset('iso');
   } catch (err) {

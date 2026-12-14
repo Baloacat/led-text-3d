@@ -5,7 +5,7 @@ export class SceneManager {
   constructor(container) {
     this.container = container;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#11151b');
+    this.scene.background = new THREE.Color('#090d14');
 
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 600;
@@ -19,7 +19,7 @@ export class SceneManager {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 1.15;
     container.appendChild(this.renderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -32,25 +32,25 @@ export class SceneManager {
     this.setupLights();
     this.setupPrintBed(220);
 
-    // Materials
+    // Materials — clear graphite channel so it never blends invisibly into the bed
     this.materials = {
       channel: new THREE.MeshStandardMaterial({
-        color: new THREE.Color('#272d38'),
-        roughness: 0.62,
+        color: new THREE.Color('#424d61'),
+        roughness: 0.54,
         metalness: 0.08,
       }),
       letter: new THREE.MeshStandardMaterial({
         color: new THREE.Color('#f4f7fb'),
-        roughness: 0.32,
+        roughness: 0.30,
         metalness: 0.02,
         emissive: new THREE.Color('#00e5ff'),
-        emissiveIntensity: 0.35,
+        emissiveIntensity: 0.65,
       }),
       led: new THREE.MeshStandardMaterial({
-        color: new THREE.Color('#ffffff'),
+        color: new THREE.Color('#e2e8f0'),
         emissive: new THREE.Color('#00e5ff'),
-        emissiveIntensity: 2.2,
-        roughness: 0.2,
+        emissiveIntensity: 3.0,
+        roughness: 0.25,
       }),
     };
 
@@ -68,35 +68,39 @@ export class SceneManager {
   }
 
   setupLights() {
-    const ambient = new THREE.AmbientLight('#dbeafe', 0.65);
-    this.scene.add(ambient);
+    this.ambientLight = new THREE.AmbientLight('#dbeafe', 0.32);
+    this.scene.add(this.ambientLight);
 
-    const keyLight = new THREE.DirectionalLight('#ffffff', 1.35);
-    keyLight.position.set(90, 160, 110);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
-    keyLight.shadow.camera.near = 20;
-    keyLight.shadow.camera.far = 500;
-    const d = 140;
-    keyLight.shadow.camera.left = -d;
-    keyLight.shadow.camera.right = d;
-    keyLight.shadow.camera.top = d;
-    keyLight.shadow.camera.bottom = -d;
-    keyLight.shadow.bias = -0.0005;
-    this.scene.add(keyLight);
+    this.keyLight = new THREE.DirectionalLight('#ffffff', 0.65);
+    this.keyLight.position.set(90, 160, 110);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(2048, 2048);
+    this.keyLight.shadow.camera.near = 20;
+    this.keyLight.shadow.camera.far = 500;
+    const d = 150;
+    this.keyLight.shadow.camera.left = -d;
+    this.keyLight.shadow.camera.right = d;
+    this.keyLight.shadow.camera.top = d;
+    this.keyLight.shadow.camera.bottom = -d;
+    this.keyLight.shadow.bias = -0.0004;
+    this.scene.add(this.keyLight);
 
-    const fillLight = new THREE.DirectionalLight('#93c5fd', 0.45);
-    fillLight.position.set(-100, 60, -80);
-    this.scene.add(fillLight);
+    this.fillLight = new THREE.DirectionalLight('#93c5fd', 0.28);
+    this.fillLight.position.set(-100, 60, -80);
+    this.scene.add(this.fillLight);
 
-    const rimLight = new THREE.DirectionalLight('#ffffff', 0.35);
-    rimLight.position.set(0, 40, -140);
-    this.scene.add(rimLight);
+    this.rimLight = new THREE.DirectionalLight('#e2e8f0', 0.30);
+    this.rimLight.position.set(0, 45, -140);
+    this.scene.add(this.rimLight);
 
-    // Dynamic LED bounce light inside the channel
-    this.ledPointLight = new THREE.PointLight('#00e5ff', 3.5, 160, 1.5);
-    this.ledPointLight.position.set(0, 18, 0);
-    this.scene.add(this.ledPointLight);
+    // Distributed LED point lights along the channel for realistic illumination simulation
+    this.ledPointLights = [];
+    for (let i = 0; i < 4; i++) {
+      const pt = new THREE.PointLight('#00e5ff', 4.5, 130, 1.4);
+      pt.position.set(0, 18, 0);
+      this.scene.add(pt);
+      this.ledPointLights.push(pt);
+    }
   }
 
   setupPrintBed(sizeMm = 220) {
@@ -105,26 +109,23 @@ export class SceneManager {
     }
     this.bedGroup = new THREE.Group();
 
-    // Subtle dark PEI bed surface
     const bedGeom = new THREE.PlaneGeometry(sizeMm, sizeMm);
     bedGeom.rotateX(-Math.PI / 2);
     const bedMat = new THREE.MeshStandardMaterial({
-      color: '#171c24',
-      roughness: 0.85,
-      metalness: 0.1,
+      color: '#141922',
+      roughness: 0.78,
+      metalness: 0.12,
     });
     const bedMesh = new THREE.Mesh(bedGeom, bedMat);
     bedMesh.position.y = -0.08;
     bedMesh.receiveShadow = true;
     this.bedGroup.add(bedMesh);
 
-    // Millimeter grid (10mm major divisions)
     const divisions = Math.round(sizeMm / 10);
-    const grid = new THREE.GridHelper(sizeMm, divisions, '#334155', '#222a36');
+    const grid = new THREE.GridHelper(sizeMm, divisions, '#334155', '#1f2733');
     grid.position.y = 0;
     this.bedGroup.add(grid);
 
-    // Bed perimeter border
     const borderGeom = new THREE.EdgesGeometry(new THREE.BoxGeometry(sizeMm, 0.2, sizeMm));
     const borderMat = new THREE.LineBasicMaterial({ color: '#3b82f6', opacity: 0.45, transparent: true });
     const border = new THREE.LineSegments(borderGeom, borderMat);
@@ -137,31 +138,61 @@ export class SceneManager {
   setXrayMode(enabled) {
     this.xrayMode = enabled;
     this.materials.channel.transparent = enabled;
-    this.materials.channel.opacity = enabled ? 0.36 : 1.0;
+    this.materials.channel.opacity = enabled ? 0.34 : 1.0;
     this.materials.channel.depthWrite = !enabled;
     this.materials.channel.needsUpdate = true;
   }
 
-  updateLedVisuals(ledOn, ledColorHex) {
+  updateLedVisuals(ledOn, ledColorHex, brightness = 1.2) {
     const color = new THREE.Color(ledColorHex || '#00e5ff');
+    const b = Math.max(0.2, Math.min(2.0, brightness ?? 1.2));
+
     if (ledOn) {
+      // Dark ambient room so the glowing LED sign pops realistically
+      this.scene.background.set('#080b11');
+      this.ambientLight.intensity = 0.28;
+      this.keyLight.intensity = 0.58;
+      this.fillLight.intensity = 0.22;
+      this.rimLight.intensity = 0.26;
+
+      this.materials.led.color.set('#ffffff');
       this.materials.led.emissive.copy(color);
-      this.materials.led.emissiveIntensity = 2.4;
+      this.materials.led.emissiveIntensity = 3.0 * b;
+
+      this.materials.letter.color.set('#f8fafc');
       this.materials.letter.emissive.copy(color);
-      this.materials.letter.emissiveIntensity = 0.38;
-      this.ledPointLight.color.copy(color);
-      this.ledPointLight.intensity = 4.0;
+      this.materials.letter.emissiveIntensity = 0.62 * b;
+
+      this.ledPointLights.forEach((pt) => {
+        pt.color.copy(color);
+        pt.intensity = 5.0 * b;
+      });
     } else {
-      this.materials.led.emissive.set('#1e293b');
-      this.materials.led.emissiveIntensity = 0.1;
+      // Bright CAD studio workshop lighting for raw 3D-print inspection
+      this.scene.background.set('#161c26');
+      this.ambientLight.intensity = 0.82;
+      this.keyLight.intensity = 1.48;
+      this.fillLight.intensity = 0.55;
+      this.rimLight.intensity = 0.45;
+
+      this.materials.led.color.set('#cbd5e1');
+      this.materials.led.emissive.set('#000000');
+      this.materials.led.emissiveIntensity = 0;
+
+      this.materials.letter.color.set('#eef2f6');
       this.materials.letter.emissive.set('#000000');
       this.materials.letter.emissiveIntensity = 0;
-      this.ledPointLight.intensity = 0;
+
+      this.ledPointLights.forEach((pt) => {
+        pt.intensity = 0;
+      });
     }
+
+    this.materials.led.needsUpdate = true;
+    this.materials.letter.needsUpdate = true;
   }
 
   setAssembly(assembly, params) {
-    // Dispose old geometries
     while (this.assemblyRoot.children.length > 0) {
       const child = this.assemblyRoot.children[0];
       this.assemblyRoot.remove(child);
@@ -179,8 +210,16 @@ export class SceneManager {
     this.assemblyRoot.add(assembly.ledStripsGroup);
     this.assemblyRoot.add(assembly.lettersGroup);
 
-    this.updateLedVisuals(params.ledOn, params.ledColor);
-    this.ledPointLight.position.set(0, assembly.dims.channelHeight + 6, 0);
+    // Distribute LED point lights evenly along the channel length
+    const span = Math.max(20, assembly.dims.innerChannelLength * 0.78);
+    const lightY = assembly.dims.channelHeight + (params.orientation === 'flat' ? 6 : 12);
+    const count = this.ledPointLights.length;
+    this.ledPointLights.forEach((pt, idx) => {
+      const t = count > 1 ? idx / (count - 1) - 0.5 : 0;
+      pt.position.set(t * span, lightY, 4);
+    });
+
+    this.updateLedVisuals(params.ledOn, params.ledColor, params.ledBrightness);
   }
 
   setExplodedOffset(offsetMm) {
@@ -191,7 +230,7 @@ export class SceneManager {
 
   setCameraPreset(preset) {
     const targetY = this.currentAssembly
-      ? this.currentAssembly.dims.totalAssembledHeight * 0.45
+      ? this.currentAssembly.dims.totalAssembledHeight * 0.42
       : 20;
     const dist = this.currentAssembly
       ? Math.max(95, this.currentAssembly.dims.totalChannelLength * 0.95)

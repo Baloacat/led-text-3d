@@ -1,16 +1,21 @@
 import * as THREE from 'three';
 import { extractTextGlyphs } from './fontLoader.js';
+import { extractSvgGlyphs, SAMPLE_SVGS } from './svgLoader.js';
 import { contoursToThreeShapes, contoursToHollowShapes } from './polygonUtils.js';
 
 export const DEFAULT_PARAMS = {
+  sourceType: 'text',     // 'text' | 'svg'
   text: 'NEON 3D',
+  svgContent: SAMPLE_SVGS.bolt.svg,
+  svgName: SAMPLE_SVGS.bolt.name,
   fontId: 'dejavu-sans-bold',
-  letterHeight: 32,       // mm (altura de la letra)
-  letterDepth: 14,        // mm (profundidad / grosor Z de la letra)
+  orientation: 'vertical', // 'vertical' (Parada) | 'flat' (Acostada)
+  letterHeight: 32,       // mm (altura de la letra o SVG)
+  letterDepth: 14,        // mm (grosor / profundidad de la letra)
   letterSpacing: 1.5,     // mm (espacio entre letras)
   letterStyle: 'solid',   // 'solid' | 'hollow'
   letterWall: 1.4,        // mm (espesor de pared si es hueca)
-  letterFront: 1.2,       // mm (espesor cara frontal si es hueca)
+  letterFront: 1.2,       // mm (espesor cara frontal/superior si es hueca)
 
   // Canal base LED
   numStrips: 1,           // 1 | 2 tiras LED
@@ -32,6 +37,7 @@ export const DEFAULT_PARAMS = {
   explodedView: 0,        // mm (0 = ensamblado, >0 = separado)
   ledOn: true,
   ledColor: '#00e5ff',
+  ledBrightness: 1.2,     // 0.2 - 2.0
   exportLayout: 'flat',   // 'flat' (tumbadas en cama) | 'upright' (de pie)
   bedSpacing: 4.0,        // mm (espacio entre letras en cama)
 };
@@ -48,8 +54,14 @@ export function computeDimensions(params, totalBounds) {
 
   const ledSpaceHeight = Math.max(params.stripHeight + 1.5, 4.0);
 
-  // Top slot width: matches letterDepth + 2*tolerance, or innerLedWidth if letterDepth is wider
-  const desiredSlotWidth = params.letterDepth + params.tolerance * 2;
+  // Top slot width:
+  // - In 'vertical' mode, matches letterDepth + 2*tolerance (capped at innerLedWidth)
+  // - In 'flat' mode, uses innerLedWidth so maximum light enters the lying-flat letters
+  const desiredSlotWidth =
+    params.orientation === 'flat'
+      ? Math.min(innerLedWidth, Math.max(6.0, (totalBounds?.height || params.letterHeight) * 0.65))
+      : params.letterDepth + params.tolerance * 2;
+
   const slotWidth = Math.min(innerLedWidth, Math.max(4.0, desiredSlotWidth));
 
   // 45-degree chamfered transition if innerLedWidth > slotWidth (0 supports needed!)
@@ -64,7 +76,10 @@ export function computeDimensions(params, totalBounds) {
   const totalChannelLength = innerChannelLength + params.endCapThickness * 2;
 
   const tenonWidth = Math.max(2.0, slotWidth - params.tolerance * 2);
-  const totalAssembledHeight = channelHeight + (totalBounds ? totalBounds.height : params.letterHeight);
+  const totalAssembledHeight =
+    params.orientation === 'flat'
+      ? channelHeight + params.letterDepth
+      : channelHeight + (totalBounds ? totalBounds.height : params.letterHeight);
 
   return {
     innerLedWidth,
@@ -97,7 +112,6 @@ function buildChannelCrossSection(dims, params) {
   const chamfer = Math.min(0.8, params.wallThickness * 0.35);
 
   const shape = new THREE.Shape();
-  // Start bottom-left outer (with small bottom chamfer for elephant-foot prevention)
   shape.moveTo(-halfOuter + chamfer, 0);
   shape.lineTo(halfOuter - chamfer, 0);
   shape.lineTo(halfOuter, chamfer);
@@ -150,7 +164,11 @@ function buildEndCapShape(dims, params, hasHole) {
   shape.closePath();
 
   if (hasHole) {
-    const r = Math.min(params.cableHoleDiameter / 2, (dims.innerLedWidth / 2) - 0.6, (dims.ledSpaceHeight / 2) + 0.5);
+    const r = Math.min(
+      params.cableHoleDiameter / 2,
+      dims.innerLedWidth / 2 - 0.6,
+      dims.ledSpaceHeight / 2 + 0.5
+    );
     if (r >= 1.0) {
       const cy = params.baseFloor + Math.max(r + 0.4, dims.ledSpaceHeight * 0.5);
       const hole = new THREE.Path();
@@ -175,7 +193,6 @@ export function buildChannelGroup(dims, params, material) {
     bevelEnabled: false,
     curveSegments: 12,
   });
-  // Rotate so extrusion (originally +Z) goes along +X, and Shape X becomes +Z
   bodyGeom.rotateY(Math.PI / 2);
   bodyGeom.translate(-dims.innerChannelLength / 2, 0, 0);
 
@@ -250,33 +267,16 @@ export function buildLedStripsGroup(dims, params, ledMaterial) {
 }
 
 /**
- * Build a hollow or solid encastre tenon shape (in XY plane, extruded along Z).
+ * Build a hollow or solid encastre tenon mesh.
  */
 function buildTenonMesh(minX, maxX, yBottom, yTop, tenonWidth, isHollow, wallThickness, material) {
   const widthX = maxX - minX;
   const heightY = yTop - yBottom;
-
-  const outerShape = new THREE.Shape();
-  outerShape.moveTo(minX, yBottom);
-  outerShape.lineTo(maxX, yBottom);
-  outerShape.lineTo(maxX, yTop);
-  outerShape.lineTo(minX, yTop);
-  outerShape.closePath();
+  if (widthX < 1.2 || heightY < 0.5) return null;
 
   let geom;
   if (isHollow && widthX > wallThickness * 2.5 && tenonWidth > wallThickness * 2.5) {
-    // Hollow rectangular rim so light passes straight up through the tenon
-    const hole = new THREE.Path();
-    const ix1 = minX + wallThickness;
-    const ix2 = maxX - wallThickness;
-    hole.moveTo(ix1, yBottom - 0.1);
-    hole.lineTo(ix1, yTop + 0.1);
-    hole.lineTo(ix2, yTop + 0.1);
-    hole.lineTo(ix2, yBottom - 0.1);
-    hole.closePath();
-    // Note: in ExtrudeGeometry along Z, a hole in XY goes all the way through Z,
-    // which would open the front/back of the tenon. Instead, we want the hole along Y (vertical)!
-    // So let's extrude a hollow rectangle in XZ along Y!
+    // Hollow rectangular rim extruded along Y so LED light passes straight up through the tenon
     const xzShape = new THREE.Shape();
     const halfZ = tenonWidth / 2;
     xzShape.moveTo(minX, -halfZ);
@@ -285,8 +285,10 @@ function buildTenonMesh(minX, maxX, yBottom, yTop, tenonWidth, isHollow, wallThi
     xzShape.lineTo(minX, halfZ);
     xzShape.closePath();
 
-    const innerHole = new THREE.Path();
+    const ix1 = minX + wallThickness;
+    const ix2 = maxX - wallThickness;
     const iz = halfZ - wallThickness;
+    const innerHole = new THREE.Path();
     innerHole.moveTo(ix1, -iz);
     innerHole.lineTo(ix1, iz);
     innerHole.lineTo(ix2, iz);
@@ -298,10 +300,16 @@ function buildTenonMesh(minX, maxX, yBottom, yTop, tenonWidth, isHollow, wallThi
       depth: heightY,
       bevelEnabled: false,
     });
-    // Rotate so extrusion (+Z) goes along +Y
     geom.rotateX(-Math.PI / 2);
     geom.translate(0, yBottom, 0);
   } else {
+    const outerShape = new THREE.Shape();
+    outerShape.moveTo(minX, yBottom);
+    outerShape.lineTo(maxX, yBottom);
+    outerShape.lineTo(maxX, yTop);
+    outerShape.lineTo(minX, yTop);
+    outerShape.closePath();
+
     geom = new THREE.ExtrudeGeometry(outerShape, {
       depth: tenonWidth,
       bevelEnabled: false,
@@ -316,79 +324,94 @@ function buildTenonMesh(minX, maxX, yBottom, yTop, tenonWidth, isHollow, wallThi
 }
 
 /**
- * Build all individual printable letter groups.
+ * Build all individual printable letter / SVG groups for either 'vertical' (Parada) or 'flat' (Acostada).
  */
-export function buildLettersGroup(glyphs, dims, params, letterMaterial) {
+export function buildLettersGroup(glyphs, totalBounds, dims, params, letterMaterial) {
   const group = new THREE.Group();
   group.name = 'Letras_Encastrables';
 
   const yBase = dims.channelHeight;
   const tenonBottomY = yBase - Math.max(1.5, params.encastreDepth - 0.35);
-  const tenonTopY = yBase + 0.4; // 0.4mm overlap into letter body for clean manifold fusion
+  const isFlat = params.orientation === 'flat';
+  const midY = totalBounds ? (totalBounds.minY + totalBounds.maxY) / 2 : params.letterHeight / 2;
 
   for (const g of glyphs) {
     const letterGroup = new THREE.Group();
-    letterGroup.name = `Letra_${g.index}_${g.char}`;
+    letterGroup.name = `Pieza_${g.index}_${g.char}`;
     letterGroup.userData = {
       char: g.char,
       bounds: g.bounds,
+      orientation: params.orientation,
     };
 
-    if (params.letterStyle === 'hollow') {
-      const frontThick = Math.min(params.letterFront, params.letterDepth * 0.6);
-      const sideDepth = Math.max(1.0, params.letterDepth - frontThick);
+    if (isFlat) {
+      // ACOSTADA (Horizontal): Letter lies flat in XZ plane, readable from above (+Y up)
+      // Extrude along +Z first, then rotateX(-Math.PI / 2) so:
+      //   Shape X -> +X, Shape Y -> -Z, Extrude +Z -> +Y!
+      // Center Shape Y around midY so the flat text is centered over the channel at Z = 0.
+      const seatY = yBase - 0.15;
 
-      // 1. Front solid face (+Z)
-      const frontShapes = contoursToThreeShapes(g.contours, 0);
-      if (frontShapes.length > 0) {
-        const frontGeom = new THREE.ExtrudeGeometry(frontShapes, {
-          depth: frontThick,
-          bevelEnabled: false,
-          curveSegments: 14,
-        });
-        frontGeom.translate(0, yBase, params.letterDepth / 2 - frontThick);
-        const frontMesh = new THREE.Mesh(frontGeom, letterMaterial);
-        frontMesh.castShadow = true;
-        frontMesh.receiveShadow = true;
-        letterGroup.add(frontMesh);
+      if (params.letterStyle === 'hollow') {
+        const frontThick = Math.min(params.letterFront, params.letterDepth * 0.6);
+        const sideDepth = Math.max(1.0, params.letterDepth - frontThick);
+
+        // 1. Top solid diffuser face (+Y)
+        const frontShapes = contoursToThreeShapes(g.contours, 0);
+        if (frontShapes.length > 0) {
+          const frontGeom = new THREE.ExtrudeGeometry(frontShapes, {
+            depth: frontThick,
+            bevelEnabled: false,
+            curveSegments: 14,
+          });
+          frontGeom.translate(0, -midY, 0);
+          frontGeom.rotateX(-Math.PI / 2);
+          frontGeom.translate(0, seatY + sideDepth, 0);
+          const frontMesh = new THREE.Mesh(frontGeom, letterMaterial);
+          frontMesh.castShadow = true;
+          frontMesh.receiveShadow = true;
+          letterGroup.add(frontMesh);
+        }
+
+        // 2. Hollow side walls (open on bottom facing LEDs)
+        const hollowShapes = contoursToHollowShapes(g.contours, params.letterWall);
+        if (hollowShapes.length > 0) {
+          const sideGeom = new THREE.ExtrudeGeometry(hollowShapes, {
+            depth: sideDepth + 0.05,
+            bevelEnabled: false,
+            curveSegments: 14,
+          });
+          sideGeom.translate(0, -midY, 0);
+          sideGeom.rotateX(-Math.PI / 2);
+          sideGeom.translate(0, seatY, 0);
+          const sideMesh = new THREE.Mesh(sideGeom, letterMaterial);
+          sideMesh.castShadow = true;
+          sideMesh.receiveShadow = true;
+          letterGroup.add(sideMesh);
+        }
+      } else {
+        // Solid flat translucent piece
+        const shapes = contoursToThreeShapes(g.contours, 0);
+        if (shapes.length > 0) {
+          const geom = new THREE.ExtrudeGeometry(shapes, {
+            depth: params.letterDepth,
+            bevelEnabled: false,
+            curveSegments: 14,
+          });
+          geom.translate(0, -midY, 0);
+          geom.rotateX(-Math.PI / 2);
+          geom.translate(0, seatY, 0);
+          const mesh = new THREE.Mesh(geom, letterMaterial);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          letterGroup.add(mesh);
+        }
       }
 
-      // 2. Hollow side walls (-Z up to front face)
-      const hollowShapes = contoursToHollowShapes(g.contours, params.letterWall);
-      if (hollowShapes.length > 0) {
-        const sideGeom = new THREE.ExtrudeGeometry(hollowShapes, {
-          depth: sideDepth + 0.05,
-          bevelEnabled: false,
-          curveSegments: 14,
-        });
-        sideGeom.translate(0, yBase, -params.letterDepth / 2);
-        const sideMesh = new THREE.Mesh(sideGeom, letterMaterial);
-        sideMesh.castShadow = true;
-        sideMesh.receiveShadow = true;
-        letterGroup.add(sideMesh);
-      }
-    } else {
-      // Solid translucent letter
-      const shapes = contoursToThreeShapes(g.contours, 0);
-      if (shapes.length > 0) {
-        const geom = new THREE.ExtrudeGeometry(shapes, {
-          depth: params.letterDepth,
-          bevelEnabled: false,
-          curveSegments: 14,
-        });
-        geom.translate(0, yBase, -params.letterDepth / 2);
-        const mesh = new THREE.Mesh(geom, letterMaterial);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        letterGroup.add(mesh);
-      }
-    }
-
-    // 3. Encastre Tenon at the bottom of the letter
-    const insetX = Math.min(0.6, g.bounds.width * 0.12);
-    const tMinX = g.bounds.minX + insetX;
-    const tMaxX = g.bounds.maxX - insetX;
-    if (tMaxX - tMinX >= 1.5) {
+      // 3. Underside Encastre Tenon slotting straight into the channel beneath
+      const insetX = Math.min(0.6, g.bounds.width * 0.12);
+      const tMinX = g.bounds.minX + insetX;
+      const tMaxX = g.bounds.maxX - insetX;
+      const tenonTopY = seatY + 0.5;
       const tenonMesh = buildTenonMesh(
         tMinX,
         tMaxX,
@@ -399,8 +422,86 @@ export function buildLettersGroup(glyphs, dims, params, letterMaterial) {
         Math.min(params.letterWall, 1.4),
         letterMaterial
       );
-      tenonMesh.name = `Encastre_${g.index}_${g.char}`;
-      letterGroup.add(tenonMesh);
+      if (tenonMesh) {
+        tenonMesh.name = `Encastre_${g.index}_${g.char}`;
+        letterGroup.add(tenonMesh);
+      }
+    } else {
+      // PARADA (Vertical): Letter stands upright in XY plane (+Y up), seated flush on yBase
+      // Fix floating text: snap small overshoot (<= 1.5mm) flush to yBase, and always connect tenon up to glyph bottom!
+      const snapDown = g.bounds.minY <= 1.5 ? g.bounds.minY : 0;
+      const effectiveMinY = g.bounds.minY - snapDown;
+      const yOffset = yBase - snapDown - 0.15;
+      const tenonTopY = yBase + effectiveMinY + 0.65;
+
+      if (params.letterStyle === 'hollow') {
+        const frontThick = Math.min(params.letterFront, params.letterDepth * 0.6);
+        const sideDepth = Math.max(1.0, params.letterDepth - frontThick);
+
+        // 1. Front solid face (+Z)
+        const frontShapes = contoursToThreeShapes(g.contours, 0);
+        if (frontShapes.length > 0) {
+          const frontGeom = new THREE.ExtrudeGeometry(frontShapes, {
+            depth: frontThick,
+            bevelEnabled: false,
+            curveSegments: 14,
+          });
+          frontGeom.translate(0, yOffset, params.letterDepth / 2 - frontThick);
+          const frontMesh = new THREE.Mesh(frontGeom, letterMaterial);
+          frontMesh.castShadow = true;
+          frontMesh.receiveShadow = true;
+          letterGroup.add(frontMesh);
+        }
+
+        // 2. Hollow side walls (-Z up to front face)
+        const hollowShapes = contoursToHollowShapes(g.contours, params.letterWall);
+        if (hollowShapes.length > 0) {
+          const sideGeom = new THREE.ExtrudeGeometry(hollowShapes, {
+            depth: sideDepth + 0.05,
+            bevelEnabled: false,
+            curveSegments: 14,
+          });
+          sideGeom.translate(0, yOffset, -params.letterDepth / 2);
+          const sideMesh = new THREE.Mesh(sideGeom, letterMaterial);
+          sideMesh.castShadow = true;
+          sideMesh.receiveShadow = true;
+          letterGroup.add(sideMesh);
+        }
+      } else {
+        // Solid translucent letter
+        const shapes = contoursToThreeShapes(g.contours, 0);
+        if (shapes.length > 0) {
+          const geom = new THREE.ExtrudeGeometry(shapes, {
+            depth: params.letterDepth,
+            bevelEnabled: false,
+            curveSegments: 14,
+          });
+          geom.translate(0, yOffset, -params.letterDepth / 2);
+          const mesh = new THREE.Mesh(geom, letterMaterial);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          letterGroup.add(mesh);
+        }
+      }
+
+      // 3. Encastre Tenon at the bottom of the letter (reaches effectiveMinY so nothing ever floats!)
+      const insetX = Math.min(0.6, g.bounds.width * 0.12);
+      const tMinX = g.bounds.minX + insetX;
+      const tMaxX = g.bounds.maxX - insetX;
+      const tenonMesh = buildTenonMesh(
+        tMinX,
+        tMaxX,
+        tenonBottomY,
+        tenonTopY,
+        dims.tenonWidth,
+        params.letterStyle === 'hollow',
+        Math.min(params.letterWall, 1.4),
+        letterMaterial
+      );
+      if (tenonMesh) {
+        tenonMesh.name = `Encastre_${g.index}_${g.char}`;
+        letterGroup.add(tenonMesh);
+      }
     }
 
     group.add(letterGroup);
@@ -410,20 +511,21 @@ export function buildLettersGroup(glyphs, dims, params, letterMaterial) {
 }
 
 /**
- * Full scene assembly generator.
+ * Full scene assembly generator (supports both Text and SVG sources, vertical & flat orientations).
  */
 export function generateLedTextAssembly(font, params, materials) {
-  const { glyphs, totalBounds } = extractTextGlyphs(
-    font,
-    params.text,
-    params.letterHeight,
-    params.letterSpacing
-  );
+  let extracted;
+  if (params.sourceType === 'svg') {
+    extracted = extractSvgGlyphs(params.svgContent, params.letterHeight);
+  } else {
+    extracted = extractTextGlyphs(font, params.text, params.letterHeight, params.letterSpacing);
+  }
 
+  const { glyphs, totalBounds } = extracted;
   const dims = computeDimensions(params, totalBounds);
   const channelGroup = buildChannelGroup(dims, params, materials.channel);
   const ledStripsGroup = buildLedStripsGroup(dims, params, materials.led);
-  const lettersGroup = buildLettersGroup(glyphs, dims, params, materials.letter);
+  const lettersGroup = buildLettersGroup(glyphs, totalBounds, dims, params, materials.letter);
 
   // Apply exploded view offset
   lettersGroup.position.y = params.explodedView;

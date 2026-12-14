@@ -291,6 +291,47 @@ input[type='range']::-webkit-slider-thumb:hover {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
+.source-group {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.svg-upload-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px 10px;
+  background: var(--bg-input);
+  border: 1px dashed #3b4a62;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+}
+
+.svg-upload-box:hover {
+  border-color: var(--accent);
+  background: rgba(14, 165, 233, 0.08);
+}
+
+.svg-upload-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-hover);
+}
+
+.svg-upload-name {
+  font-size: 11px;
+  color: var(--text-muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sub-panel {
   background: rgba(16, 20, 28, 0.6);
   border: 1px solid var(--border);
@@ -424,6 +465,72 @@ input[type='color'] {
   background: transparent;
   cursor: pointer;
   padding: 0;
+}
+
+.led-sim-group {
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+.led-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.led-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #475569;
+  transition: all 0.2s ease;
+}
+
+.led-toggle.active .led-dot {
+  background: #00e5ff;
+  box-shadow: 0 0 8px #00e5ff;
+}
+
+.swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.swatch:hover {
+  transform: scale(1.15);
+}
+
+.swatch.active {
+  border-color: #ffffff;
+  transform: scale(1.15);
+}
+
+.brightness-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 4px;
+  border-left: 1px solid var(--border);
+}
+
+.brightness-wrap label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.brightness-wrap input[type='range'] {
+  width: 58px;
 }
 
 .exploded-control {

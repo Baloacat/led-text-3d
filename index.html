@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230ea5e9' stroke-width='2'%3E%3Cpath d='M12 2L2 7l10 5 10-5-10-5z'/%3E%3Cpath d='M2 17l10 5 10-5'/%3E%3Cpath d='M2 12l10 5 10-5'/%3E%3C/svg%3E" />
-    <title>LEDText 3D — Generador de Texto con Canal LED para Impresión 3D</title>
+    <title>LEDText 3D — Generador de Texto y SVG con Canal LED para Impresión 3D</title>
     <meta
       name="description"
-      content="Generador paramétrico en 3D de textos pequeños con canal base para 1 o 2 tiras LED y letras encastrables listas para exportar a STL e imprimir en 3D."
+      content="Generador paramétrico en 3D de textos pequeños y archivos SVG con canal base para 1 o 2 tiras LED y piezas encastrables listas para exportar a STL."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -31,7 +31,7 @@
             </div>
             <div>
               <h1>LEDText 3D</h1>
-              <p class="subtitle">Canal Base + Letras Encastrables</p>
+              <p class="subtitle">Canal Base + Letras / SVG Encastrables</p>
             </div>
           </div>
           <div class="preset-bar">
@@ -42,52 +42,94 @@
         </header>
 
         <div class="sidebar-scroll">
-          <!-- Section 1: Texto y Tipografía -->
+          <!-- Section 1: Texto o SVG -->
           <section class="panel-section">
-            <h2 class="section-title">1. Texto y Letras</h2>
+            <h2 class="section-title">1. Diseño (Texto o SVG)</h2>
 
             <div class="field">
-              <label for="input-text">Texto a generar</label>
-              <input id="input-text" type="text" value="NEON 3D" maxlength="24" placeholder="Escribe tu texto..." />
+              <label>Modo de diseño</label>
+              <div class="segmented" id="seg-source-type">
+                <button type="button" class="seg-btn active" data-value="text">Texto</button>
+                <button type="button" class="seg-btn" data-value="svg">Archivo .SVG</button>
+              </div>
             </div>
 
-            <div class="field">
-              <label for="select-font">Tipografía (.TTF / .OTF)</label>
-              <div class="font-row">
-                <select id="select-font"></select>
-                <label class="upload-btn" title="Subir fuente propia (.ttf, .otf)">
-                  <input id="input-font-file" type="file" accept=".ttf,.otf,.woff" hidden />
-                  <span>+ Subir</span>
+            <!-- Text Mode Controls -->
+            <div id="text-source-controls" class="source-group">
+              <div class="field">
+                <label for="input-text">Texto a generar</label>
+                <input id="input-text" type="text" value="NEON 3D" maxlength="24" placeholder="Escribe tu texto..." />
+              </div>
+
+              <div class="field">
+                <label for="select-font">Tipografía (.TTF / .OTF)</label>
+                <div class="font-row">
+                  <select id="select-font"></select>
+                  <label class="upload-btn" title="Subir fuente propia (.ttf, .otf)">
+                    <input id="input-font-file" type="file" accept=".ttf,.otf,.woff" hidden />
+                    <span>+ Fuente</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="field">
+                <div class="label-row">
+                  <label for="range-letter-spacing">Espaciado entre letras</label>
+                  <span class="val" id="val-letter-spacing">1.5 mm</span>
+                </div>
+                <input id="range-letter-spacing" type="range" min="0" max="8" step="0.5" value="1.5" />
+              </div>
+            </div>
+
+            <!-- SVG Mode Controls -->
+            <div id="svg-source-controls" class="source-group hidden">
+              <div class="field">
+                <label>Subir archivo vectorial (.SVG)</label>
+                <label class="svg-upload-box" for="input-svg-file">
+                  <input id="input-svg-file" type="file" accept=".svg,image/svg+xml" hidden />
+                  <span class="svg-upload-title">+ Seleccionar archivo .SVG</span>
+                  <span class="svg-upload-name" id="svg-file-name">Activo: Rayo (Ejemplo)</span>
                 </label>
               </div>
-            </div>
-
-            <div class="field">
-              <div class="label-row">
-                <label for="range-letter-height">Altura de letra</label>
-                <span class="val" id="val-letter-height">32 mm</span>
+              <div class="field">
+                <label>Ejemplos rápidos SVG</label>
+                <div class="preset-bar">
+                  <button type="button" class="chip-btn active" data-svg-sample="bolt">Rayo</button>
+                  <button type="button" class="chip-btn" data-svg-sample="star">Estrella</button>
+                  <button type="button" class="chip-btn" data-svg-sample="heart">Corazón</button>
+                </div>
               </div>
-              <input id="range-letter-height" type="range" min="15" max="90" step="1" value="32" />
             </div>
 
+            <!-- Orientation: Parada vs Acostada -->
             <div class="field">
-              <div class="label-row">
-                <label for="range-letter-depth">Grosor / Profundidad (Z)</label>
-                <span class="val" id="val-letter-depth">14 mm</span>
+              <label>Posición sobre el canal</label>
+              <div class="segmented" id="seg-orientation">
+                <button type="button" class="seg-btn active" data-value="vertical">Parada (Vertical)</button>
+                <button type="button" class="seg-btn" data-value="flat">Acostada (Plana)</button>
               </div>
-              <input id="range-letter-depth" type="range" min="6" max="32" step="0.5" value="14" />
             </div>
 
-            <div class="field">
-              <div class="label-row">
-                <label for="range-letter-spacing">Espaciado entre letras</label>
-                <span class="val" id="val-letter-spacing">1.5 mm</span>
+            <div class="grid-2">
+              <div class="field">
+                <div class="label-row">
+                  <label for="range-letter-height">Altura</label>
+                  <span class="val" id="val-letter-height">32 mm</span>
+                </div>
+                <input id="range-letter-height" type="range" min="15" max="90" step="1" value="32" />
               </div>
-              <input id="range-letter-spacing" type="range" min="0" max="8" step="0.5" value="1.5" />
+
+              <div class="field">
+                <div class="label-row">
+                  <label for="range-letter-depth">Grosor</label>
+                  <span class="val" id="val-letter-depth">14.0 mm</span>
+                </div>
+                <input id="range-letter-depth" type="range" min="5" max="32" step="0.5" value="14" />
+              </div>
             </div>
 
             <div class="field">
-              <label>Estructura de la letra</label>
+              <label>Estructura de la pieza</label>
               <div class="segmented" id="seg-letter-style">
                 <button type="button" class="seg-btn active" data-value="solid">Sólida (Translúcida)</button>
                 <button type="button" class="seg-btn" data-value="hollow">Hueca (Difusora)</button>
@@ -104,7 +146,7 @@
               </div>
               <div class="field">
                 <div class="label-row">
-                  <label for="range-letter-front">Cara frontal</label>
+                  <label for="range-letter-front">Cara frontal / tapa</label>
                   <span class="val" id="val-letter-front">1.2 mm</span>
                 </div>
                 <input id="range-letter-front" type="range" min="0.6" max="2.8" step="0.2" value="1.2" />
@@ -128,7 +170,7 @@
               <div class="field">
                 <div class="label-row">
                   <label for="range-strip-width">Ancho tira</label>
-                  <span class="val" id="val-strip-width">10 mm</span>
+                  <span class="val" id="val-strip-width">10.0 mm</span>
                 </div>
                 <input id="range-strip-width" type="range" min="5" max="15" step="0.5" value="10" />
               </div>
@@ -210,7 +252,7 @@
             </div>
 
             <div class="field">
-              <label>Orientación al exportar letras (.STL)</label>
+              <label>Orientación al exportar piezas (.STL)</label>
               <div class="segmented" id="seg-export-layout">
                 <button type="button" class="seg-btn active" data-value="flat">Tumbadas en cama</button>
                 <button type="button" class="seg-btn" data-value="upright">De pie</button>
@@ -226,7 +268,7 @@
           </button>
           <div class="export-row">
             <button id="btn-export-letters" class="btn btn-secondary" type="button">
-              Letras Juntas (.STL)
+              Piezas Juntas (.STL)
             </button>
             <button id="btn-export-zip" class="btn btn-secondary" type="button">
               Individuales (.ZIP)
@@ -250,8 +292,26 @@
 
           <div class="toolbar-group">
             <button type="button" id="btn-xray" class="tool-btn">Rayos X Canal</button>
-            <button type="button" id="btn-led-toggle" class="tool-btn active">LED ON</button>
-            <input id="input-led-color" type="color" value="#00e5ff" title="Color de tira LED" />
+          </div>
+
+          <div class="toolbar-group led-sim-group">
+            <button type="button" id="btn-led-toggle" class="tool-btn led-toggle active">
+              <span class="led-dot" id="led-dot"></span>
+              <span id="led-toggle-text">LED Encendido</span>
+            </button>
+            <div class="swatch-row" aria-label="Colores LED rápidos">
+              <button type="button" class="swatch active" data-color="#00e5ff" style="background:#00e5ff" title="Cian neón"></button>
+              <button type="button" class="swatch" data-color="#ffdfb0" style="background:#ffdfb0" title="Blanco cálido"></button>
+              <button type="button" class="swatch" data-color="#e0f2fe" style="background:#e0f2fe" title="Blanco frío"></button>
+              <button type="button" class="swatch" data-color="#ff2a85" style="background:#ff2a85" title="Rosa neón"></button>
+              <button type="button" class="swatch" data-color="#ff9500" style="background:#ff9500" title="Ámbar"></button>
+              <button type="button" class="swatch" data-color="#22c55e" style="background:#22c55e" title="Verde"></button>
+            </div>
+            <input id="input-led-color" type="color" value="#00e5ff" title="Color personalizado LED" />
+            <div class="brightness-wrap" id="brightness-wrap">
+              <label for="range-led-brightness">Brillo</label>
+              <input id="range-led-brightness" type="range" min="0.2" max="2.0" step="0.1" value="1.2" />
+            </div>
           </div>
 
           <div class="toolbar-group exploded-control">
